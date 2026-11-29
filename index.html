@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리 단톡 연말결산</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="단톡결산">
+<meta property="og:title" content="우리 단톡 연말결산 🎉">
+<meta property="og:description" content="카톡 대화 파일 하나로 단톡방 시상식 + 말투로 본 MBTI. 대화는 내 폰 밖으로 안 나가요.">
+<meta property="og:image" content="icon-512.png">
+<style>
+:root{--bg:#0f1020;--card:#1a1b33;--line:#2c2e52;--fg:#f2f2f7;--mute:#a3a5c2;--acc:#ffcf5c;--acc2:#8b7bff;--pink:#ff7aa8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:30px;margin:8px 0 4px}
+h2{font-size:20px;margin:0 0 12px}
+.sub{color:var(--mute);margin:0 0 18px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+.safe{border-color:#3b7a57;background:#14261d}
+.drop{border:2px dashed var(--acc2);border-radius:16px;padding:30px;text-align:center;cursor:pointer}
+.drop.on{background:#22244a}
+button,.btn{background:var(--acc);color:#222;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;font-size:15px}
+button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+select,input[type=text]{background:#101126;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:#13142a;border-radius:12px;padding:14px}
+.stat b{display:block;font-size:26px;color:var(--acc)}
+.stat span{color:var(--mute);font-size:13px}
+.awards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.aw{background:#13142a;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center}
+.aw .e{font-size:30px}
+.aw .t{font-weight:700}
+.aw .w{color:var(--acc)}
+.aw .v{color:var(--mute);font-size:13px}
+.mb{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.mbc{background:#13142a;border-radius:12px;padding:14px}
+.mbc .ty{font-size:28px;font-weight:800;color:var(--pink);letter-spacing:2px}
+.mbc ul{margin:6px 0 0;padding-left:18px;color:var(--mute);font-size:13px}
+.chips span{display:inline-block;background:#22244a;border-radius:999px;padding:4px 12px;margin:3px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.cards canvas{width:100%;border-radius:12px;display:block}
+.note{color:var(--mute);font-size:13px}
+details summary{cursor:pointer;font-weight:700}
+.hidden{display:none}
+.err{color:#ff8a8a;font-weight:700}
+footer{color:var(--mute);font-size:12px;margin-top:30px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎉 우리 단톡 연말결산</h1>
+  <p class="sub">카톡 대화 파일을 넣으면 올해 우리 방의 수다왕·새벽 부엉이·답장 번개 같은 시상식, 그리고 멤버별 <b>말투로 본 MBTI</b>까지 결산 카드로 만들어 드려요.</p>
+
+  <div class="box safe">🔒 <b>대화 내용은 이 브라우저 밖으로 나가지 않습니다.</b> 파일은 내 컴퓨터·휴대폰 안에서만 읽고 계산하며, 어디에도 업로드하지 않습니다(인터넷을 끊고 써도 됩니다).</div>
+
+  <div class="box">
+    <div id="drop" class="drop">
+      <div style="font-size:40px">📂</div>
+      <div><b>눌러서 카톡 대화 파일 고르기</b></div>
+      <div class="note">.zip 그대로 넣어도 돼요 · PC에선 끌어다 놓기</div>
+      <div class="note">여러 방을 한 번에 넣지 말고 한 방씩</div>
+      <input id="file" type="file" accept=".txt,.csv,.zip,text/plain,text/csv,application/zip" class="hidden">
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" id="sampleBtn">예시 대화로 먼저 구경하기</button>
+      <span id="msg" class="note"></span>
+    </div>
+    <details style="margin-top:14px" open>
+      <summary>폰에서 대화 파일 꺼내기 (1분)</summary>
+      <ol class="note">
+        <li><b>아이폰</b>: 카톡 채팅방 → 오른쪽 위 ≡ → ⚙ → <b>대화 내용 내보내기 → 텍스트 메시지만 보내기</b> → <b>'파일에 저장'</b> → 이 화면으로 돌아와 위 버튼을 눌러 방금 저장한 파일 고르기 (.zip 그대로 OK)</li>
+        <li><b>안드로이드</b>: 먼저 이 화면을 <b>홈 화면에 추가</b>해 두면(크롬 ⋮ → 홈 화면에 추가), 카톡 ≡ → ⚙ → <b>대화 내용 내보내기 → 텍스트만 보내기</b> → 공유 목록에서 <b>'단톡결산'</b>을 고르면 바로 열려요. 추가 안 했다면 '내 파일에 저장' 후 위 버튼으로 고르기</li>
+        <li><b>PC 카톡</b>: 채팅방 ≡ → 대화 내용 → 대화 내보내기 → 저장한 .txt 를 끌어다 놓기</li>
+        <li><b>맥</b>: 채팅방 메뉴 → 대화 내보내기(.csv)</li>
+      </ol>
+    </details>
+  </div>
+
+  <div id="out" class="hidden">
+    <div class="box row">
+      <label>연도 <select id="year"></select></label>
+      <label>방 이름 <input id="room" type="text" size="16"></label>
+      <label><input id="mask" type="checkbox"> 이름 가리기(멤버 A·B…)</label>
+      <span class="note" id="fmt"></span>
+    </div>
+
+    <div class="box"><h2>📊 올해 우리 방</h2><div class="stats" id="stats"></div></div>
+    <div class="box"><h2>🏆 시상식</h2><div class="awards" id="awards"></div></div>
+    <div class="box"><h2>🔮 말투로 본 MBTI</h2>
+      <p class="note">자기 MBTI 를 밝힌 사람들이 쓴 <b>한국어 글 15만 개로 학습한 말투 모델</b>에 말수·새벽 활동 같은 습관을 더해 어림했어요. 카페 글로 배운 모델이라 카톡 말투와는 차이가 있고, 방 안에서 서로 비교해 정하기 때문에 같은 사람도 방마다 다르게 나올 수 있어요. <b>재미로 봐 주세요.</b></p>
+      <div class="mb" id="mbti"></div></div>
+    <div class="box"><h2>📅 달마다 얼마나 떠들었나</h2><div id="monthChart"></div></div>
+    <div class="box"><h2>🕐 요일 × 시간</h2><div id="heat"></div></div>
+    <div class="box"><h2>💬 올해의 단어</h2><div class="chips" id="words"></div></div>
+    <div class="box"><h2>👥 멤버별 기록</h2><div style="overflow-x:auto"><table id="tbl"></table></div></div>
+    <div class="box"><h2>📸 공유 카드</h2>
+      <p class="note">카드를 저장해서 그 단톡방에 올려 보세요. 휴대폰에서는 '공유'로 바로 보낼 수 있어요. 다른 곳에 올릴 땐 '이름 가리기'를 켜세요.</p>
+      <div class="row" style="margin-bottom:12px"><button id="saveAll">카드 3장 모두 저장</button><button class="ghost" id="shareBtn">카드 공유하기</button><button class="ghost" id="linkBtn">친구에게 이 앱 알려주기</button></div>
+      <p class="note" id="shareMsg"></p>
+      <div class="cards"><canvas id="c1" width="1080" height="1350"></canvas><canvas id="c2" width="1080" height="1350"></canvas><canvas id="c3" width="1080" height="1350"></canvas></div>
+    </div>
+  </div>
+  <footer>개인이 만든 재미용 도구입니다. 카카오와 관련이 없습니다.</footer>
+</div>
+<script src="mbti_model.js"></script>
+<script src="analyze.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
