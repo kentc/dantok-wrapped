@@ -15,30 +15,6 @@ $("#sampleBtn").onclick = () => {
   const msgs = makeSample(new Date().getFullYear());
   load({ room: "예시) 우리 다섯 단톡", fmt: "예시 대화(가짜)", msgs });
 };
-/* .zip 을 브라우저 안에서 풀기 — 카톡 내보내기 zip 안의 가장 큰 .txt/.csv 하나만 꺼낸다 */
-async function unzipText(buf) {
-  const v = new DataView(buf), u8 = new Uint8Array(buf);
-  let e = -1;
-  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
-  if (e < 0) throw new Error("zip 파일 구조를 못 읽었어요");
-  let p = v.getUint32(e + 16, true); const cnt = v.getUint16(e + 10, true);
-  let best = null;
-  for (let k = 0; k < cnt; k++) {
-    if (v.getUint32(p, true) !== 0x02014b50) break;
-    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true);
-    const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
-    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
-    if (/\.(txt|csv)$/i.test(name) && !/__MACOSX|\/\._/.test(name) && (!best || usize > best.usize)) best = { method, csize, usize, off, name };
-    p += 46 + nlen + xlen + clen;
-  }
-  if (!best) throw new Error("zip 안에 대화 .txt 가 없어요");
-  const lh = best.off, data = u8.subarray(lh + 30 + v.getUint16(lh + 26, true) + v.getUint16(lh + 28, true)).subarray(0, best.csize);
-  if (best.method === 0) return { text: new TextDecoder().decode(data), name: best.name };
-  if (best.method !== 8) throw new Error("이 zip 압축 방식은 못 풀어요");
-  if (typeof DecompressionStream === "undefined") throw new Error("이 브라우저는 zip 풀기를 못 해요 — 압축을 풀어 .txt 를 넣거나 브라우저를 업데이트해 주세요");
-  const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
-  return { text: new TextDecoder().decode(out), name: best.name };
-}
 async function readFile(f) {
   $("#msg").textContent = "읽는 중…";
   try {
@@ -62,11 +38,27 @@ async function readFile(f) {
     history.replaceState(null, "", location.pathname);
   } catch (e) { }
 })();
+/* 메일 답장 링크(#r=...)로 열면 결과만 보여 준다 — 원문 대화는 링크에 없다 */
+async function openResultLink() {
+  const m = location.hash.match(/^#r=([A-Za-z0-9_-]+)$/); if (!m) return;
+  try {
+    const u = unpackResult(await decodeResult(m[1]));
+    DATA = null; R = u.R; AW = u.AW; MB = u.MB;
+    $("#year").innerHTML = `<option>${R.year}</option>`; $("#year").disabled = true;
+    $("#room").value = u.room || "우리 단톡";
+    $("#fmt").textContent = "메일로 받은 결과 링크 · 원문 대화는 이 링크에 없어요";
+    $("#out").classList.remove("hidden");
+    show();
+    $("#out").scrollIntoView();
+  } catch (e) { $("#msg").innerHTML = `<span class="err">결과 링크를 못 읽었어요(${esc(e.message)}). 메일의 링크 전체가 열렸는지 확인해 주세요.</span>`; }
+}
+openResultLink();
+window.addEventListener("hashchange", openResultLink);
 if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => { });
 function load(r) {
   DATA = r;
   const years = [...new Set(r.msgs.map(m => new Date(m.ts).getFullYear()))].sort((a, b) => b - a);
-  $("#year").innerHTML = years.map(y => `<option>${y}</option>`).join("");
+  $("#year").innerHTML = years.map(y => `<option>${y}</option>`).join(""); $("#year").disabled = false;
   $("#room").value = r.room;
   $("#fmt").textContent = `${r.fmt} 형식 · 전체 ${r.msgs.length.toLocaleString()}개 메시지 읽음`;
   $("#msg").textContent = "";
@@ -82,9 +74,13 @@ const roomName = () => ($("#mask").checked ? "우리 단톡" : $("#room").value 
 
 /* ---------- 화면 ---------- */
 function render() {
+  if (!DATA) return show();   // 링크(#r=)로 연 결과는 다시 계산할 원문이 없다
   R = analyze(DATA.msgs, +$("#year").value);
-  ALIAS = {}; R.people.forEach((p, i) => { ALIAS[p.name] = "멤버 " + (i < 26 ? String.fromCharCode(65 + i) : i + 1); });
   AW = giveAwards(R); MB = guessMBTI(R);
+  show();
+}
+function show() {
+  ALIAS = {}; R.people.forEach((p, i) => { ALIAS[p.name] = "멤버 " + (i < 26 ? String.fromCharCode(65 + i) : i + 1); });
   const hd = R.hotDay ? new Date(R.hotDay) : null;
   const st = [
     [R.total.toLocaleString(), "올해 메시지"],
@@ -108,9 +104,9 @@ function render() {
   $("#heat").innerHTML = s + "</svg>";
   $("#words").innerHTML = R.topWords.map(([w, c]) => `<span>${esc(w)} <small style="color:#a3a5c2">${c}</small></span>`).join("") || '<span class="note">단어가 충분하지 않아요</span>';
   // 표
-  const md = a => { const v = median(a); return isNaN(v) ? "-" : dur(v); };
+  const md = p => { const v = p.replyMed !== undefined ? p.replyMed : median(p.replies); return isNaN(v) || v < 0 ? "-" : dur(v); };
   $("#tbl").innerHTML = `<tr><th>멤버</th><th>메시지</th><th>비율</th><th>평균 글자</th><th>사진</th><th>이모티콘</th><th>새벽</th><th>먼저 말 건 횟수</th><th>보통 답장</th><th>최애 단어</th></tr>` +
-    R.people.map(p => `<tr><td>${esc(nm(p.name))}</td><td>${p.n.toLocaleString()}</td><td>${Math.round(p.n / R.total * 100)}%</td><td>${p.text ? (p.chars / p.text).toFixed(1) : "-"}</td><td>${p.photo + p.video}</td><td>${p.emo}</td><td>${p.night}</td><td>${p.init}</td><td>${md(p.replies)}</td><td>${esc(p.sig || "-")}</td></tr>`).join("");
+    R.people.map(p => `<tr><td>${esc(nm(p.name))}</td><td>${p.n.toLocaleString()}</td><td>${Math.round(p.n / R.total * 100)}%</td><td>${p.text ? (p.chars / p.text).toFixed(1) : "-"}</td><td>${p.photo + p.video}</td><td>${p.emo}</td><td>${p.night}</td><td>${p.init}</td><td>${md(p)}</td><td>${esc(p.sig || "-")}</td></tr>`).join("");
   drawCards();
 }
 

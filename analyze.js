@@ -291,6 +291,63 @@ function guessMBTI(R) {
   return { members: res, room: roomAbs.join("") };
 }
 
+/* ===== 6-1. .zip 풀기(브라우저·서버 공용) — 카톡 내보내기 zip 안의 가장 큰 .txt/.csv 하나만 꺼낸다 */
+async function unzipText(buf) {
+  const v = new DataView(buf), u8 = new Uint8Array(buf);
+  let e = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error("zip 파일 구조를 못 읽었어요");
+  let p = v.getUint32(e + 16, true); const cnt = v.getUint16(e + 10, true);
+  let best = null;
+  for (let k = 0; k < cnt; k++) {
+    if (v.getUint32(p, true) !== 0x02014b50) break;
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true);
+    const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+    if (/\.(txt|csv)$/i.test(name) && !/__MACOSX|\/\._/.test(name) && (!best || usize > best.usize)) best = { method, csize, usize, off, name };
+    p += 46 + nlen + xlen + clen;
+  }
+  if (!best) throw new Error("zip 안에 대화 .txt 가 없어요");
+  const lh = best.off, data = u8.subarray(lh + 30 + v.getUint16(lh + 26, true) + v.getUint16(lh + 28, true)).subarray(0, best.csize);
+  if (best.method === 0) return { text: new TextDecoder().decode(data), name: best.name };
+  if (best.method !== 8) throw new Error("이 zip 압축 방식은 못 풀어요");
+  if (typeof DecompressionStream === "undefined") throw new Error("이 브라우저는 zip 풀기를 못 해요 — 압축을 풀어 .txt 를 넣거나 브라우저를 업데이트해 주세요");
+  const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
+  return { text: new TextDecoder().decode(out), name: best.name };
+}
+/* ===== 6-2. 결과 묶기 — 메일 답장 링크(#r=...)에 결과만 담는다(원문 대화는 담지 않음) ===== */
+function packResult(R, AW, MB, room) {
+  const med = p => { const v = median(p.replies || []); return isNaN(v) ? -1 : Math.round(v); };
+  return {
+    v: 1, room, y: R.year, t: R.total, d: R.activeDays, hd: R.hotDay || "", hc: R.hotDayCount, hw: R.hotDayWords, th: R.topHour,
+    m: R.month, h: R.heat, w: R.topWords.slice(0, 20),
+    p: R.people.map(p => [p.name, p.n, p.text, p.chars, p.photo + p.video, p.emo, p.night, p.init, med(p), p.sig || ""]),
+    a: AW.map(a => [a.e, a.k, a.who, a.val]),
+    mb: { r: MB.room, m: MB.members.map(m => [m.name, m.type, m.axes.map(x => [x.letter, x.conf, x.why])]) },
+  };
+}
+function unpackResult(o) {
+  const R = {
+    year: o.y, total: o.t, activeDays: o.d, hotDay: o.hd || null, hotDayCount: o.hc, hotDayWords: o.hw || [], topHour: o.th,
+    month: o.m, heat: o.h, topWords: o.w || [],
+    people: o.p.map(([name, n, text, chars, photo, emo, night, init, replyMed, sig]) => ({ name, n, text, chars, photo, video: 0, emo, night, init, replyMed, replies: [], sig: sig || null })),
+  };
+  const AW = o.a.map(([e, k, who, val]) => ({ e, k, who, val }));
+  const MB = { room: o.mb.r, members: o.mb.m.map(([name, type, axes]) => ({ name, type, axes: axes.map(([letter, conf, why]) => ({ letter, conf, why })) })) };
+  return { R, AW, MB, room: o.room };
+}
+// gzip + base64url (브라우저·서버 공용: CompressionStream 있는 곳)
+const b64u = { enc: u8 => { let s = ""; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  dec: s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); } };
+async function encodeResult(obj) {
+  const gz = await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+  return b64u.enc(new Uint8Array(gz));
+}
+async function decodeResult(s) {
+  const txt = await new Response(new Blob([b64u.dec(s)]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  return JSON.parse(txt);
+}
+
 /* ===== 7. 예시 대화 생성 (데모·검증용 가짜 대화) ===== */
 function makeSample(year) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -352,4 +409,4 @@ function formatSample(msgs, fmt, room) {
   return out.join("\n");
 }
 
-if (typeof module !== "undefined") module.exports = { parseKakao, analyze, giveAwards, guessMBTI, makeSample, formatSample, mbtiClean, mbtiAdd };
+if (typeof module !== "undefined") module.exports = { parseKakao, analyze, giveAwards, guessMBTI, makeSample, formatSample, mbtiClean, mbtiAdd, packResult, unpackResult, encodeResult, decodeResult, kindOf, unzipText };
