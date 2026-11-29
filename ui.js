@@ -25,7 +25,7 @@ async function readFile(f) {
     else text = new TextDecoder().decode(buf);
     const r = parseKakao(text);
     if (!r.msgs.length) { $("#msg").innerHTML = '<span class="err">대화를 하나도 못 읽었어요. 카톡 \'대화 내보내기\'로 받은 파일(.zip / .txt / .csv)인지 확인해 주세요.</span>'; return; }
-    if (!r.room) r.room = name.replace(/^.*\//, "").replace(/\.(txt|csv)$/i, "").replace(/^(KakaoTalk|Talk)_[\d_.-]+/i, "").replace(/^[_ -]+/, "") || "우리 단톡";
+    if (!r.room) r.room = name.replace(/^.*\//, "").replace(/\.(txt|csv)$/i, "").replace(/^(KakaoTalk|Talk)_[\d_.: -]+/i, "").replace(/^[_ -]+/, "") || "우리 단톡";
     load(r);
   } catch (e) { $("#msg").innerHTML = `<span class="err">읽다가 오류: ${esc(e.message)}</span>`; }
 }
