@@ -38,15 +38,16 @@ async function readFile(f) {
     history.replaceState(null, "", location.pathname);
   } catch (e) { }
 })();
-/* 메일 답장 링크(#r=...)로 열면 결과만 보여 준다 — 원문 대화는 링크에 없다 */
+/* 결과 링크(?r=... 또는 옛 #r=...)로 열면 결과만 보여 준다 — 원문 대화는 링크에 없다.
+   카톡 안 브라우저 등이 # 뒤를 버리는 일이 있어 새 링크는 ?r= 로 만든다 */
 async function openResultLink() {
-  const m = location.hash.match(/^#r=([A-Za-z0-9_-]+)$/); if (!m) return;
+  const m = (location.search + location.hash).match(/[?&#]r=([A-Za-z0-9_-]+)/); if (!m) return;
   try {
     const u = unpackResult(await decodeResult(m[1]));
     DATA = null; R = u.R; AW = u.AW; MB = u.MB;
     $("#year").innerHTML = `<option>${R.year}</option>`; $("#year").disabled = true;
     $("#room").value = u.room || "우리 단톡";
-    $("#fmt").textContent = "메일로 받은 결과 링크 · 원문 대화는 이 링크에 없어요";
+    $("#fmt").textContent = "공유받은 결과 링크 · 원문 대화는 이 링크에 없어요 · 우리 방도 하려면 위에서 대화 파일 넣기";
     $("#out").classList.remove("hidden");
     show();
     $("#out").scrollIntoView();
@@ -204,6 +205,17 @@ $("#shareBtn").onclick = async () => {
   say("여기서는 바로 공유가 안 돼요. 카드를 길게 눌러 저장한 뒤 올려 주세요.");
 };
 const APP_URL = window.APP_LINK || (location.protocol.startsWith("http") && !/127\.0\.0\.1|localhost/.test(location.host) ? location.origin + location.pathname.replace(/index\.html$/, "") : "");
+/* 지금 보이는 결과를 링크 하나로 — 받은 사람은 대화 파일 없이 같은 결과·카드를 본다 */
+$("#resultLinkBtn").onclick = async () => {
+  if (!APP_URL || !R) { say("아직 웹에 올리기 전이라 링크를 만들 수 없어요."); return; }
+  let url;
+  try { url = APP_URL + "?r=" + await encodeResult(packResult(R, AW, MB, roomName())); }
+  catch (e) { say(`링크를 못 만들었어요(${e.message}).`); return; }
+  const text = `우리 단톡방 ${R.year} 연말결산 결과 ㅋㅋ`;
+  if (!IN_CLAUDE && navigator.share) { try { await navigator.share({ title: "우리 단톡 연말결산", text, url }); } catch (e) { } return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); say("결과 링크를 복사했어요. 단톡방에 붙여 넣어 주세요."); }
+  catch (e) { say("복사가 안 돼요. 카드를 저장해 올려 주세요."); }
+};
 $("#linkBtn").onclick = async () => {
   if (!APP_URL) { say("아직 웹에 올리기 전이라 알려줄 주소가 없어요."); return; }
   const text = "우리 단톡방 연말결산 해 봄 ㅋㅋ 너네 방도 해 봐 (대화는 폰 밖으로 안 나감)";
