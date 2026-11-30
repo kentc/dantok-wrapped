@@ -51,7 +51,10 @@ async function openResultLink() {
     $("#out").classList.remove("hidden");
     show();
     $("#out").scrollIntoView();
-  } catch (e) { $("#msg").innerHTML = `<span class="err">결과 링크를 못 읽었어요(${esc(e.message)}). 메일의 링크 전체가 열렸는지 확인해 주세요.</span>`; }
+  } catch (e) {   // 대부분 카톡이 긴 메시지를 접어 링크 앞부분만 눌린 경우
+    $("#msg").innerHTML = `<span class="err" style="display:block;font-size:1.1em;padding:12px;border:2px solid currentColor;border-radius:10px">결과 링크가 잘려서 열렸어요.<br>카톡에서 메시지의 <b>'전체보기'</b>를 누른 뒤 링크를 다시 눌러 주세요.</span>`;
+    $("#msg").scrollIntoView({ block: "center" });
+  }
 }
 openResultLink();
 window.addEventListener("hashchange", openResultLink);
@@ -211,7 +214,7 @@ $("#resultLinkBtn").onclick = async () => {
   let url;
   try { url = APP_URL + "?r=" + await encodeResult(packResult(R, AW, MB, roomName())); }
   catch (e) { say(`링크를 못 만들었어요(${e.message}).`); return; }
-  const text = `우리 단톡방 ${R.year} 연말결산 결과 ㅋㅋ`;
+  const text = `우리 단톡방 ${R.year} 연말결산 결과 ㅋㅋ (링크가 길어서 '전체보기' 누르고 열어야 보여)`;
   if (!IN_CLAUDE && navigator.share) { try { await navigator.share({ title: "우리 단톡 연말결산", text, url }); } catch (e) { } return; }
   try { await navigator.clipboard.writeText(`${text} ${url}`); say("결과 링크를 복사했어요. 단톡방에 붙여 넣어 주세요."); }
   catch (e) { say("복사가 안 돼요. 카드를 저장해 올려 주세요."); }
